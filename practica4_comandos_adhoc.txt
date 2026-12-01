@@ -1,0 +1,57 @@
+PRACTICA 4: COMANDOS AD-HOC (ANSIBLE)
+=====================================
+
+Ansible1 = VM Linux (droplet Digital Ocean)
+Ansible2 = VM Windows 10
+Control  = Red Hat (Ansible Controller)
+
+
+PASO 0: VERIFICAR CONEXION
+Maquina: Red Hat (control)
+---------------------------------------------
+ansible linux -m ping
+ansible win -m ansible.windows.win_ping
+
+
+PASO 1: CREAR EL TXT EN EL ESCRITORIO DE WINDOWS
+Maquina: Windows 10 (ansible2) - PowerShell como administrador
+---------------------------------------------
+New-Item -ItemType Directory -Force -Path C:\Users\ansible\Desktop, C:\Users\ansible\Documents
+"Archivo de prueba Practica 4" | Out-File C:\Users\ansible\Desktop\prueba.txt
+dir C:\Users\ansible\Desktop\prueba.txt
+
+
+PASO 2: COPIAR EL ARCHIVO CON win_copy (escritorio -> Documentos)
+Maquina: Red Hat (control)
+---------------------------------------------
+ansible win -m ansible.windows.win_copy -a 'src=C:/Users/ansible/Desktop/prueba.txt dest=C:/Users/ansible/Documents/ remote_src=yes'
+
+(Usar / en vez de \ porque \a se interpreta como caracter especial.
+ remote_src=yes porque el archivo ya esta dentro de la maquina Windows.)
+
+
+PASO 3: VALIDAR LA COPIA
+Maquina: Windows 10 (ansible2) - PowerShell
+---------------------------------------------
+dir C:\Users\ansible\Documents\prueba.txt
+
+
+PASO 4: REINICIAR LA VM LINUX CON EL MODULO reboot
+Maquina: Red Hat (control)
+---------------------------------------------
+ansible linux -m reboot -b -K
+
+(-b = escalar privilegios, -K = pide la contrasena de sudo.
+ Si el usuario ansible tiene sudo sin contrasena, quitar -K.)
+
+
+PASO 5: CONFIRMAR QUE LA VM LINUX VOLVIO
+Maquina: Red Hat (control)
+---------------------------------------------
+ansible linux -m ping
+
+
+EXTRA: REPETIR LA COPIA PARA QUE SALGA changed: true (por ejemplo, antes de grabar)
+Maquina: Windows 10 (ansible2) - PowerShell
+---------------------------------------------
+Remove-Item C:\Users\ansible\Documents\prueba.txt

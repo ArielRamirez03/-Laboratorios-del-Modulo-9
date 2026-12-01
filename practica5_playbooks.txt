@@ -1,0 +1,91 @@
+=====================================================
+MODULO IX - PRACTICA 5: PLAYBOOKS (1 pt)
+Ariel de Jesus Ramirez Colon - 2026-0592
+=====================================================
+
+Requisito: tener hecha la practica 3 (Ansible instalado en Red Hat,
+usuario "ansible" en ambos clientes, inventario en /etc/ansible/hosts
+con grupos [win] y [linux], ping funcionando).
+
+-----------------------------------------------------
+PASO 1 - RED HAT (Ansible Controller): PREPARAR
+-----------------------------------------------------
+mkdir -p ~/ansible && cd ~/ansible
+ansible-galaxy collection install ansible.windows chocolatey.chocolatey
+sudo pip3 install pywinrm
+
+-----------------------------------------------------
+PASO 2 - RED HAT: PLAYBOOK DE NOTEPAD++ (Windows, ansible2)
+-----------------------------------------------------
+cat > ~/ansible/notepad.yml << 'EOF'
+---
+- name: Instalar Notepad++ en Windows
+  hosts: win
+  tasks:
+    - name: Instalar Notepad++ con Chocolatey
+      chocolatey.chocolatey.win_chocolatey:
+        name: notepadplusplus
+        state: present
+EOF
+
+-----------------------------------------------------
+PASO 3 - RED HAT: PLAYBOOK DE NGINX (Linux, ansible1, droplet Ubuntu)
+-----------------------------------------------------
+cat > ~/ansible/nginx.yml << 'EOF'
+---
+- name: Instalar NGINX en Linux
+  hosts: linux
+  become: true
+  tasks:
+    - name: Actualizar cache de apt
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Instalar NGINX
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+
+    - name: Iniciar y habilitar el servicio NGINX
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+EOF
+
+-----------------------------------------------------
+PASO 4 - RED HAT: VALIDAR Y EJECUTAR
+-----------------------------------------------------
+cd ~/ansible
+ansible linux -m ping
+ansible win -m ansible.windows.win_ping
+
+ansible-playbook notepad.yml --syntax-check
+ansible-playbook nginx.yml --syntax-check
+
+ansible-playbook notepad.yml
+ansible-playbook nginx.yml
+
+-----------------------------------------------------
+PASO 5 - COMPROBAR
+-----------------------------------------------------
+# Windows 10 VM: menu Inicio -> buscar "Notepad++" -> abrir
+# (opcional, en PowerShell)
+choco list notepadplusplus
+
+# Red Hat (controller):
+ansible linux -m command -a "systemctl is-active nginx" -b
+ansible linux -m uri -a "url=http://localhost return_content=no"
+
+# Navegador (en tu PC):
+# http://IP_DEL_DROPLET   -> debe salir "Welcome to nginx!"
+
+-----------------------------------------------------
+NOTAS
+-----------------------------------------------------
+- Si el inventario NO esta en /etc/ansible/hosts, agregar
+  -i ruta/inventory.ini a los comandos ansible y ansible-playbook.
+- Si el firewall (ufw) esta activo en el droplet:
+  sudo ufw allow 80/tcp
+- No usar "ansible all -m ping": falla en Windows. Usar ping (linux)
+  y win_ping (win) por separado.

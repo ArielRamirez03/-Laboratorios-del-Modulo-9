@@ -1,0 +1,122 @@
+=====================================================
+PRACTICA 2 - DESPLIEGUE DE UNA VM CON TERRAFORM EN DIGITAL OCEAN
+Todo se ejecuta en la VM RED HAT (Ansible Controller),
+salvo donde diga "PAGINA DE DIGITALOCEAN".
+=====================================================
+
+
+-----------------------------------------------------
+PASO 1 - Instalar Terraform  [RED HAT]
+-----------------------------------------------------
+sudo yum install -y yum-utils
+sudo yum-config-manager --add-repo https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo
+sudo yum -y install terraform
+terraform -version
+
+
+-----------------------------------------------------
+PASO 2 - Llave SSH  [RED HAT]
+-----------------------------------------------------
+ls ~/.ssh/id_rsa.pub || ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa -N ""
+
+
+-----------------------------------------------------
+PASO 3 - Generar el token  [PAGINA DE DIGITALOCEAN]
+-----------------------------------------------------
+API -> Generate New Token
+  Nombre:  terraform
+  Caducidad: 30 dias
+  Alcances: Acceso completo
+Copiar el token (solo se muestra una vez).
+
+
+-----------------------------------------------------
+PASO 4 - Carpeta, token y archivo main.tf  [RED HAT]
+(todo en la misma terminal)
+-----------------------------------------------------
+mkdir -p ~/terraform-do && cd ~/terraform-do
+
+export TF_VAR_do_token="PEGA_TU_TOKEN_AQUI"
+
+cat > main.tf << 'EOF'
+terraform {
+  required_providers {
+    digitalocean = {
+      source  = "digitalocean/digitalocean"
+      version = "~> 2.0"
+    }
+  }
+}
+
+variable "do_token" {
+  sensitive = true
+}
+
+provider "digitalocean" {
+  token = var.do_token
+}
+
+resource "digitalocean_ssh_key" "default" {
+  name       = "ansible-server"
+  public_key = file("~/.ssh/id_rsa.pub")
+}
+
+resource "digitalocean_droplet" "os3vm" {
+  image    = "ubuntu-22-04-x64"
+  name     = "OS3vm"
+  region   = "nyc1"
+  size     = "s-1vcpu-1gb"
+  ssh_keys = [digitalocean_ssh_key.default.fingerprint]
+}
+
+output "ip_publica" {
+  value = digitalocean_droplet.os3vm.ipv4_address
+}
+EOF
+
+
+-----------------------------------------------------
+PASO 5 - Desplegar  [RED HAT]
+-----------------------------------------------------
+cd ~/terraform-do
+terraform init
+terraform plan
+terraform apply -auto-approve
+
+(Al final muestra: ip_publica = "X.X.X.X")
+
+
+-----------------------------------------------------
+PASO 6 - Verificar  [RED HAT]
+(cambiar IP_PUBLICA por la IP que salio en el apply)
+-----------------------------------------------------
+ssh -o StrictHostKeyChecking=no root@IP_PUBLICA
+hostname
+cat /etc/os-release
+exit
+
+[PAGINA DE DIGITALOCEAN] -> Droplets: capturar OS3vm, NYC1, 1 vCPU / 1 GB.
+
+
+-----------------------------------------------------
+PASO 7 - Destruir (al terminar y tener las capturas)  [RED HAT]
+-----------------------------------------------------
+cd ~/terraform-do
+terraform destroy -auto-approve
+
+Luego:
+ - Verificar en el panel de DO que no quede el droplet OS3vm
+   ni la llave ansible-server (Settings -> Security).
+ - Borrar el token "terraform" en API -> Tokens.
+
+
+-----------------------------------------------------
+EXTRA - Si hay que repetir la practica
+-----------------------------------------------------
+- El export del token solo dura mientras la terminal este abierta;
+  si abres otra, repetir:
+    export TF_VAR_do_token="PEGA_TU_TOKEN_AQUI"
+- Antes de revertir snapshot con el droplet vivo, correr primero:
+    cd ~/terraform-do && terraform destroy -auto-approve
+- Si el error es "No configuration files": falta crear main.tf (paso 4)
+  o no estas dentro de ~/terraform-do.

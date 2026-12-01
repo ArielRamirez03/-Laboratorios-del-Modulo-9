@@ -1,0 +1,133 @@
+=====================================================================
+MODULO IX - PRACTICA 3: INSTALACION DE ANSIBLE (1 pt)
+=====================================================================
+Datos:
+  - Ansible Controller: VM Red Hat (usuario arielrc)
+  - Cliente Linux (Ansible Client01): droplet Digital Ocean OS3vm -> 142.93.14.174
+  - Cliente Windows (Ansible Client02): Windows 10 VM -> 10.0.0.35
+  - Usuario en ambos clientes: ansible (clave Windows: Ansible123!)
+=====================================================================
+
+
+---------------------------------------------------------------------
+PASO 1: Instalar Ansible y dependencias
+MAQUINA: Red Hat (Ansible Controller)
+---------------------------------------------------------------------
+sudo dnf install -y ansible-core python3-pip
+sudo pip3 install pywinrm
+sudo ansible-galaxy collection install ansible.windows chocolatey.chocolatey -p /usr/share/ansible/collections
+ansible --version
+
+DECIR: "Estoy en la VM Red Hat, que va a ser el Ansible Controller. Instalo
+ansible-core con dnf, junto con pip. Luego instalo pywinrm, que es la
+dependencia para que Ansible pueda comunicarse con Windows, y las colecciones
+de Windows y Chocolatey. Al final verifico la version instalada."
+
+
+---------------------------------------------------------------------
+PASO 2: Generar llave SSH sin contrasena
+MAQUINA: Red Hat
+---------------------------------------------------------------------
+[ -f ~/.ssh/id_rsa ] || ssh-keygen -t rsa -b 4096 -N "" -f ~/.ssh/id_rsa
+ls ~/.ssh/
+
+DECIR: "Genero el par de llaves SSH sin contrasena, que es con el que Ansible
+va a entrar al servidor Linux sin que le pida clave. Si ya existe, no la
+vuelve a crear."
+
+
+---------------------------------------------------------------------
+PASO 3: Configurar el cliente Linux (droplet de Digital Ocean)
+MAQUINA: Red Hat (el comando se ejecuta en el droplet por SSH)
+---------------------------------------------------------------------
+cat ~/.ssh/id_rsa.pub | ssh root@142.93.14.174 "sudo id ansible >/dev/null 2>&1 || sudo adduser --disabled-password --gecos '' ansible; sudo mkdir -p /home/ansible/.ssh; sudo tee /home/ansible/.ssh/authorized_keys >/dev/null; sudo chown -R ansible:ansible /home/ansible/.ssh; sudo chmod 700 /home/ansible/.ssh; sudo chmod 600 /home/ansible/.ssh/authorized_keys; echo 'ansible ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/ansible; sudo chmod 440 /etc/sudoers.d/ansible"
+
+DECIR: "Ahora configuro el cliente Linux, que es el droplet de Digital Ocean
+que cree con Terraform. Este comando se conecta por SSH al droplet y hace tres
+cosas: crea el usuario ansible, le copia mi llave publica para que pueda
+entrar con llaves sin contrasena, y le da permisos de sudoers sin pedir clave."
+
+MAQUINA: Red Hat
+ssh ansible@142.93.14.174 "sudo whoami"
+
+DECIR: "Pruebo que el usuario ansible entra sin contrasena y tiene permisos
+de sudo. Responde root, asi que esta correcto."
+
+
+---------------------------------------------------------------------
+PASO 4: Configurar el cliente Windows
+MAQUINA: Windows 10 VM (PowerShell como administrador)
+---------------------------------------------------------------------
+Set-NetConnectionProfile -NetworkCategory Private
+winrm quickconfig -q
+winrm set winrm/config/service/auth '@{Basic="true"}'
+winrm set winrm/config/service '@{AllowUnencrypted="true"}'
+netsh advfirewall firewall add rule name="WinRM 5985" dir=in action=allow protocol=TCP localport=5985
+Restart-Service WinRM
+
+DECIR: "Ahora voy a la VM Windows y abro PowerShell como administrador. Pongo
+la red en perfil privado, habilito WinRM, que es el protocolo que usa Ansible
+para administrar Windows, permito la autenticacion basica, abro el puerto 5985
+en el firewall y reinicio el servicio."
+
+MAQUINA: Windows 10 VM (PowerShell como administrador)
+net user ansible Ansible123! /add
+net localgroup Administradores ansible /add
+net user ansible
+ipconfig
+
+(Si Windows esta en ingles, el grupo es: net localgroup Administrators ansible /add)
+
+DECIR: "Creo el usuario ansible y lo agrego al grupo de Administradores, como
+pide la practica. Verifico que quedo creado y reviso la IP de esta maquina,
+que es 10.0.0.35."
+
+
+---------------------------------------------------------------------
+PASO 5: Crear el inventario /etc/ansible/hosts
+MAQUINA: Red Hat
+---------------------------------------------------------------------
+sudo mkdir -p /etc/ansible
+sudo tee /etc/ansible/hosts > /dev/null << 'EOF'
+[linux]
+142.93.14.174 ansible_user=ansible ansible_ssh_private_key_file=/home/arielrc/.ssh/id_rsa
+
+[win]
+10.0.0.35
+
+[win:vars]
+ansible_user=ansible
+ansible_password=Ansible123!
+ansible_connection=winrm
+ansible_winrm_transport=basic
+ansible_port=5985
+ansible_winrm_server_cert_validation=ignore
+EOF
+cat /etc/ansible/hosts
+
+DECIR: "Regreso a Red Hat y creo el inventario en /etc/ansible/hosts. Tiene un
+grupo llamado linux con la IP del droplet y un grupo llamado win con la IP de
+la maquina Windows, junto con las variables de conexion. Muestro el archivo
+para confirmar."
+
+
+---------------------------------------------------------------------
+PASO 6: Probar la conexion con ping
+MAQUINA: Red Hat
+---------------------------------------------------------------------
+ansible linux -m ping
+ansible win -m ansible.windows.win_ping
+
+DECIR: "Por ultimo, pruebo la conexion a ambos hosts con el modulo ping.
+Primero al grupo linux y luego al grupo win, con win_ping, que es el
+equivalente para Windows. Los dos responden pong, asi que Ansible ya
+administra ambos equipos."
+
+
+=====================================================================
+NOTAS
+=====================================================================
+- Verifica que el prompt diga arielrc@localhost antes de los pasos 5 y 6.
+  Si dice root@OS3vm, escribe: exit
+- No uses "ansible all -m ping": falla en Windows. Usa win_ping para el grupo win.
+- Si el ping a linux da "Permission denied (publickey)", repite el PASO 3.

@@ -1,0 +1,143 @@
+=====================================================
+PRACTICA 1 - INSTALACION DE WEBMIN (1 Pt)
+Maquina: VM Red Hat (Ansible Controller)
+IP usada: 10.0.0.38  |  Puerto Webmin: 10000
+=====================================================
+
+
+-----------------------------------------------------
+1. [RED HAT - TERMINAL] INSTALAR WEBMIN
+-----------------------------------------------------
+sudo dnf install -y wget perl perl-Net-SSLeay openssl perl-IO-Tty perl-Encode-Detect
+sudo curl -o webmin-setup-repo.sh https://raw.githubusercontent.com/webmin/webmin/master/webmin-setup-repo.sh
+sudo sh webmin-setup-repo.sh
+sudo dnf install -y webmin --nogpgcheck
+
+# Alternativa si falla el script del repo (ajustar la version a la ultima):
+sudo dnf install -y https://github.com/webmin/webmin/releases/download/2.202/webmin-2.202-1.noarch.rpm
+
+
+-----------------------------------------------------
+2. [RED HAT - TERMINAL] INICIAR SERVICIO Y ABRIR PUERTO
+-----------------------------------------------------
+sudo systemctl enable --now webmin
+sudo systemctl status webmin
+sudo firewall-cmd --permanent --add-port=10000/tcp
+sudo firewall-cmd --reload
+ip a
+
+# Si root no deja entrar a Webmin, poner contrasena a root:
+sudo passwd root
+
+
+-----------------------------------------------------
+3. [RED HAT - NAVEGADOR] ENTRAR A WEBMIN
+-----------------------------------------------------
+https://10.0.0.38:10000
+(aceptar advertencia del certificado, usuario root o arielrc)
+
+
+-----------------------------------------------------
+4. USUARIOS: System > Users and Groups
+-----------------------------------------------------
+Crear usuario (Webmin):
+  Username: elpepe
+  Real name: pepe
+  Shell: /bin/bash
+  Password: Normal password (poner clave)
+  Primary group: New group with same name as user
+  Boton: Create
+
+[RED HAT - TERMINAL] verificar creacion:
+id elpepe
+sudo grep elpepe /etc/passwd
+
+Eliminar usuario (Webmin):
+  Entrar a elpepe > Delete > marcar borrar home y grupo > confirmar
+
+[RED HAT - TERMINAL] verificar eliminacion:
+id elpepe
+sudo ls /home
+
+
+-----------------------------------------------------
+5. SERVICIOS: System > Bootup and Shutdown
+-----------------------------------------------------
+Webmin: seleccionar sshd > Start / Stop / Restart
+
+[RED HAT - TERMINAL] verificar:
+sudo systemctl status sshd
+sudo systemctl stop sshd
+sudo systemctl status sshd
+sudo systemctl start sshd
+sudo systemctl restart sshd
+sudo systemctl status sshd
+
+
+-----------------------------------------------------
+6. RED: Networking > Network Configuration > Network Interfaces
+-----------------------------------------------------
+Webmin: entrar a la interfaz ens160 y mostrar donde se configura
+la IP estatica (IP, mascara y gateway). Mostrarlo sin aplicar el
+cambio para no perder la conexion.
+
+[RED HAT - TERMINAL] verificar:
+ip a
+ip route
+sudo nmcli device status
+sudo nmcli connection show
+
+
+-----------------------------------------------------
+7. SOFTWARE: System > Software Packages
+-----------------------------------------------------
+Instalar (Webmin):
+  Install a new package > Package from YUM > tree > Install > Install Now
+
+Actualizar (Webmin):
+  System > Software Package Updates > Update selected packages
+
+Eliminar (Webmin):
+  Installed packages > buscar tree > Uninstall
+
+[RED HAT - TERMINAL] verificar:
+rpm -q tree
+tree --version
+sudo dnf check-update
+
+# Equivalentes por terminal (opcional):
+sudo dnf install -y tree
+sudo dnf remove -y tree
+rpm -q tree
+
+
+-----------------------------------------------------
+8. ARCHIVOS Y DIRECTORIOS: Tools > File Manager
+-----------------------------------------------------
+Webmin: explorar hasta /home/arielrc, crear un archivo de prueba,
+editarlo y luego eliminarlo.
+
+[RED HAT - TERMINAL] verificar:
+ls -l /home/arielrc
+cat /home/arielrc/prueba.txt
+
+
+-----------------------------------------------------
+9. MONITOREO
+-----------------------------------------------------
+Webmin:
+  - Dashboard (memoria, CPU, almacenamiento)
+  - System > Running Processes (procesos y uso de CPU)
+  - System > Disk and Network Filesystems (espacio en disco)
+  - Hardware > Hardware Information
+
+[RED HAT - TERMINAL] verificar:
+free -h
+lscpu | head -n 15
+df -h
+top -bn1 | head -n 15
+sudo ss -tulpn | grep 10000
+
+=====================================================
+FIN DE LA PRACTICA 1
+=====================================================
